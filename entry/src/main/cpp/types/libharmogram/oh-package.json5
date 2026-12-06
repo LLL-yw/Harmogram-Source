@@ -1,0 +1,6 @@
+{
+  "name": "libharmogram.so",
+  "version": "0.1.0",
+  "description": "Harmogram native TDLib JSON bridge",
+  "types": "./index.d.ts"
+}

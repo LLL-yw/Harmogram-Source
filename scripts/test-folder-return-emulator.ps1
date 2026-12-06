@@ -1,0 +1,49 @@
+#requires -Version 7.0
+param([string]$OutputDirectory='dist/runtime-tests/folder-return-0.102.0-final',[string]$Device='127.0.0.1:5555',[string]$Version='0.102.0')
+. "$PSScriptRoot/runtime-ui-common.ps1"
+function Reveal([string]$label,[string]$id,[bool]$up=$false){
+ for($attempt=0;$attempt -lt 14;$attempt++){
+  Step 'Dump' "$label-$attempt";$n=Nodes "$label-$attempt";if($n|Where-Object {$_.id -eq $id -and $_.visible -eq 'true'}){return}
+  $list=$n|Where-Object {$_.type -in @('List','Scroll') -and $_.visible -eq 'true' -and $_.bounds -match '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$'}|Sort-Object -Property @{Expression={if($_.bounds -match '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$'){[int]$Matches[4]-[int]$Matches[2]}else{0}}} -Descending|Select-Object -First 1
+  if(!$list -or $list.bounds -notmatch '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$'){throw 'Observed scroll container missing'}
+  $x=[int](([int]$Matches[1]+[int]$Matches[3])/2);$top=[int]$Matches[2];$height=[int]$Matches[4]-$top;$high=[int]($top+$height*0.25);$low=[int]($top+$height*0.72)
+  if($up){& $hdcPath -t $Device shell uitest uiInput swipe $x $high $x $low 600|Out-Null}else{& $hdcPath -t $Device shell uitest uiInput swipe $x $low $x $high 600|Out-Null}
+ };throw "Unavailable: $id"
+}
+function Dismiss([string]$label){Step 'Dump' "$label-keyboard";if((Nodes "$label-keyboard")|Where-Object {$_.bundleName -eq 'com.huawei.hmos.inputmethod' -and $_.visible -eq 'true'}){Step 'Back' "$label-dismiss"}}
+function Open-Folders([string]$label){Step 'Click' "$label-open" 'open-chat-folders';Wait $label 'folder-open-1'}
+function Query([string]$label,[string]$text){Input-Field $label 'folders-query' $text 'TextInput';Dismiss $label}
+function Clear-Query([string]$label){Step 'Click' "$label-click" 'folders-query-clear';Wait $label 'folders-query';Step 'Dump' $label}
+Start-App
+Step 'Click' '03-other' 'chat-row-1';Input-Field '04-other-draft' '' 'Return_native_other' 'TextArea';Dismiss '04';Step 'Click' '05-main' 'chat-back';Reveal '06-source-row' 'chat-row-8';Step 'Click' '07-source' 'chat-row-8';Input-Field '08-source-draft' '' 'Return_native_source' 'TextArea';Dismiss '08';Step 'Click' '09-main' 'chat-back';Open-Folders '10-directory';Step 'Click' '11-work' 'folder-open-1';Wait '12-work' 'folder-chat-8';Query '13-work-query' 'Telegram';Step 'Click' '14-target' 'folder-chat-3';Wait '15-target' 'chat-return-folder'
+Check 'A confirmed folder target shows an explicit return entry in its normal chat' '15-target' {param($n) @($n|Where-Object {$_.id -eq 'chat-return-folder' -and $_.text -eq '返回原文件夹'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'chat-title' -and $_.text -eq 'Telegram X 研究 · 演示'}).Count -eq 1}
+Capture 'folder-return-entry';Step 'Click' '16-toolbar-back' 'chat-back';Wait '17-restored-filter' 'folder-chat-3'
+Check 'Toolbar back restores the source folder and its local query after a fresh read' '17-restored-filter' {param($n) @($n|Where-Object {$_.id -eq 'folders-title' -and $_.text -eq '工作 · 演示'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folders-query' -and $_.text -eq 'Telegram'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folders-filter-count' -and $_.text -eq '显示 1 / 已加载 3 个会话'}).Count -eq 1}
+Check 'Restored folder has only the filtered original row and no chat composer' '17-restored-filter' {param($n) @($n|Where-Object {$_.id -match '^folder-chat-\d+$'}).Count -eq 1 -and @($n|Where-Object {$_.type -eq 'TextArea' -or $_.id -eq 'chat-return-folder'}).Count -eq 0}
+Capture 'folder-return-filter-restored';Clear-Query '18-clear';Step 'Click' '19-source-target' 'folder-chat-8';Wait '20-source-target' '' '^Return_native_source$'
+Check 'A second source target retains its draft and a current folder return entry' '20-source-target' {param($n) @($n|Where-Object {$_.type -eq 'TextArea' -and $_.text -eq 'Return_native_source'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'chat-return-folder'}).Count -eq 1}
+Step 'Click' '21-explicit-return' 'chat-return-folder';Wait '22-work-restored' 'folder-chat-8'
+Check 'The explicit return button restores all unfiltered source folder members' '22-work-restored' {param($n) @($n|Where-Object {$_.id -match '^folder-chat-\d+$'}).Count -eq 3 -and @($n|Where-Object {$_.id -eq 'folders-query' -and !$_.text}).Count -eq 1}
+Capture 'folder-return-work-restored';Step 'Click' '23-directory' 'folders-back';Wait '24-directory' 'folder-open-1'
+Check 'Leaving the restored member page returns to an unfiltered directory' '24-directory' {param($n) @($n|Where-Object {$_.id -match '^folder-open-[1-4]$'}).Count -eq 4 -and @($n|Where-Object {$_.id -eq 'folders-query' -and !$_.text}).Count -eq 1}
+Step 'Click' '25-main' 'folders-back';Wait '26-main' 'open-global-search';Reveal '27-main-source' 'chat-row-8';Step 'Click' '28-main-source' 'chat-row-8';Wait '29-normal-chat' '' '^Return_native_source$'
+Check 'Selecting the same chat from Main does not reuse a stale folder return bookmark' '29-normal-chat' {param($n) @($n|Where-Object {$_.id -eq 'chat-return-folder'}).Count -eq 0 -and @($n|Where-Object {$_.type -eq 'TextArea' -and $_.text -eq 'Return_native_source'}).Count -eq 1}
+Step 'Click' '30-normal-back' 'chat-back';Wait '31-normal-main' 'open-global-search'
+Check 'Normal chat back still returns directly to Main without opening any folder' '31-normal-main' {param($n) @($n|Where-Object {$_.id -eq 'folders-title'}).Count -eq 0 -and @($n|Where-Object {$_.id -eq 'open-chat-folders'}).Count -eq 1}
+Open-Folders '32-directory';Step 'Click' '33-interest' 'folder-open-2';Wait '34-interest' 'folder-chat-12';Step 'Click' '35-interest-target' 'folder-chat-12';Wait '36-interest-chat' 'chat-return-folder'
+Check 'A different folder creates its own return context and chat identity' '36-interest-chat' {param($n) @($n|Where-Object {$_.id -eq 'chat-title' -and $_.text -eq '投票与测验 · 演示'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'chat-return-folder'}).Count -eq 1}
+Step 'Back' '37-system-back';Wait '38-interest-restored' 'folder-chat-12'
+Check 'The system Back key restores the independent interest folder with four members' '38-interest-restored' {param($n) @($n|Where-Object {$_.id -eq 'folders-title' -and $_.text -eq '兴趣 · 演示'}).Count -eq 1 -and @($n|Where-Object {$_.id -match '^folder-chat-\d+$'}).Count -eq 4 -and @($n|Where-Object {$_.id -eq 'folders-query' -and !$_.text}).Count -eq 1}
+Step 'Click' '39-directory' 'folders-back';Wait '40-directory' 'folder-open-4';Step 'Click' '41-empty' 'folder-open-4';Wait '42-empty' 'folders-empty'
+Check 'An empty folder remains independently empty after multiple return contexts' '42-empty' {param($n) @($n|Where-Object {$_.id -eq 'folders-empty' -and $_.text -eq '这个文件夹暂无会话'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'chat-return-folder'}).Count -eq 0}
+Step 'Click' '43-directory' 'folders-back';Wait '44-directory' 'folder-open-3';Step 'Click' '45-protected' 'folder-open-3';Wait '46-protected' 'folder-chat-2';Step 'Click' '47-protected-target' 'folder-chat-2';Wait '48-private-chat' 'chat-return-folder';Wait '49-private-protection' 'screen-privacy-automatic'
+Check 'A protected-source conversation keeps automatic window protection with its return context' '49-private-protection' {param($n) @($n|Where-Object {$_.id -eq 'screen-privacy-automatic'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'chat-title' -and $_.text -eq '鸿蒙开发交流 · 演示'}).Count -eq 1}
+Capture 'folder-return-protected-chat';Step 'Click' '50-private-return' 'chat-return-folder';Wait '51-private-folder' 'folder-chat-5';Wait '52-private-protection' 'screen-privacy-automatic'
+Check 'Returning from protected chat restores exactly its two protected-folder members' '52-private-protection' {param($n) @($n|Where-Object {$_.id -in @('folder-chat-5','folder-chat-2')}).Count -eq 2 -and @($n|Where-Object {$_.id -eq 'folders-title' -and $_.text -eq '保护内容 · 演示'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'screen-privacy-automatic'}).Count -eq 1}
+Capture 'folder-return-protected-restored';Step 'Click' '53-release-directory' 'folders-back';Wait '54-released-directory' 'folder-open-1';Step 'Dump' '55-released-directory'
+Check 'Returning to directory releases both the old conversation and member-list privacy scopes' '55-released-directory' {param($n) @($n|Where-Object {$_.id -eq 'screen-privacy-automatic' -and $_.visible -eq 'true'}).Count -eq 0 -and @($n|Where-Object {$_.id -match '^folder-open-'}).Count -eq 4}
+Capture 'folder-return-released-directory';Step 'Click' '56-main' 'folders-back';Wait '57-main' 'open-global-search';Reveal '58-source-row' 'chat-row-8';Step 'Click' '59-source' 'chat-row-8';Wait '60-source-draft' '' '^Return_native_source$'
+Check 'The source draft survives restored filters, system Back and protected navigation' '60-source-draft' {param($n) @($n|Where-Object {$_.type -eq 'TextArea' -and $_.text -eq 'Return_native_source'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'chat-return-folder'}).Count -eq 0}
+Step 'Click' '61-main' 'chat-back';Reveal '62-other-row' 'chat-row-1' $true;Step 'Click' '63-other' 'chat-row-1';Wait '64-other-draft' '' '^Return_native_other$'
+Check 'The other chat draft remains intact after all return-context operations' '64-other-draft' {param($n) @($n|Where-Object {$_.type -eq 'TextArea' -and $_.text -eq 'Return_native_other'}).Count -eq 1}
+Finish-Report 'Synthetic source-folder return by toolbar, explicit button and system Back key; fresh restore preserves only folder ID/query, reacquires directory identity and exact membership, restores local filter, Main selection clears bookmark, independent interest/empty/protected contexts, protected chat and folder black captures then ordinary directory release, two drafts. Query editing ends on navigation/clear. Owner/deleted/catalog/lifecycle restore races core only. No preserved scroll/full page cache, cross-process bookmark, real account/server, microphone/clipboard or physical/ARM runtime.'

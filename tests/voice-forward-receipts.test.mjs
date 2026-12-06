@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {TelegramService} from '../entry/src/main/ets/core/TelegramService.ts';
+import {TdClient} from '../entry/src/main/ets/core/TdClient.ts';
+import {DemoTransport} from '../entry/src/main/ets/core/DemoTransport.ts';
+class ObservedDemo extends DemoTransport {requests=[];constructor(){super({})}send(payload){this.requests.push(JSON.parse(payload));super.send(payload)}}
+const sourceId=801*1048576,playing=(chatId,messageId)=>({state:'playing',position:1000,track:{id:'201',kind:'voice',sourceChatId:chatId,sourceMessageId:messageId}});
+async function fixture(t){const transport=new ObservedDemo(),service=new TelegramService(new TdClient(transport),{apiId:1,apiHash:'0'.repeat(32),databaseEncryptionKey:'A'.repeat(43)+'=',databaseDirectory:'/demo',filesDirectory:'/demo-files'});t.after(()=>service.stop());await service.start();await service.openChat(2);await service.voiceReceipts.heard(playing(2,sourceId),()=>true);assert.equal(service.store.listMessages(2).find(m=>m.id===sourceId).media.listened,true);return{service,transport}}
+test('synthetic default and copy forwarding do not inherit the source voice listened state into a new outgoing message',async t=>{
+ for(const hideAuthor of [false,true]){const s=await fixture(t),original=s.service.store.listMessages(2).find(m=>m.id===sourceId);await s.service.actions.forward(2,sourceId,1,{hideAuthor});await s.service.openChat(1);const sent=s.service.store.listMessages(1).at(-1);assert.equal(sent.outgoing,true);assert.equal(sent.media.listened,false);assert.equal(sent.media.file.id,original.media.file.id);assert.equal(sent.media.duration,original.media.duration);assert.deepEqual(sent.media.waveform,original.media.waveform);assert.equal(Boolean(sent.forwardLabel),!hideAuthor);assert.equal(s.service.store.listMessages(2).find(m=>m.id===sourceId).media.listened,true)}
+});
+test('playing an outgoing synthetic voice copy cannot fabricate a recipient content-open receipt',async t=>{
+ const s=await fixture(t);await s.service.actions.forward(2,sourceId,1,{hideAuthor:true});await s.service.openChat(1);const sent=s.service.store.listMessages(1).at(-1),before=s.transport.requests.filter(r=>r['@type']==='openMessageContent').length;await s.service.voiceReceipts.heard(playing(1,sent.id),()=>true);assert.equal(s.transport.requests.filter(r=>r['@type']==='openMessageContent').length,before);assert.equal(s.service.store.listMessages(1).find(m=>m.id===sent.id).media.listened,false);
+});
+test('a mixed bulk content-copy resets only the new voice receipt and keeps its original media/source untouched',async t=>{
+ const s=await fixture(t);s.service.composer.change('Voice_forward_source');s.service.selection.enter(2,100*1048576);s.service.selection.toggle(2,sourceId);const plan=await s.service.selection.prepare();const result=await s.service.selection.forward(plan.id,1,{hideAuthor:true});assert.equal(result.accepted,2);assert.equal(s.service.composer.snapshot().text,'Voice_forward_source');await s.service.openChat(1);const copies=s.service.store.listMessages(1).filter(m=>m.id>1000*1048576),voice=copies.find(m=>m.media?.kind==='voice');assert.equal(copies.length,2);assert.equal(voice.media.listened,false);assert.equal(voice.media.file.id,201);assert.ok(copies.every(m=>!m.forwardLabel));assert.equal(s.service.store.listMessages(2).find(m=>m.id===sourceId).media.listened,true);
+});

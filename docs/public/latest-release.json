@@ -1,0 +1,49 @@
+{
+  "version": "0.151.0",
+  "versionCode": 152,
+  "validatedAtUtc": "2026-11-04T09:38:41.699Z",
+  "coreTests": 2118,
+  "tdlibSchemaSites": 504,
+  "nativeChecks": 53,
+  "captures": {
+    "total": 17,
+    "protected": 9,
+    "ordinary": 8
+  },
+  "businessData": "synthetic",
+  "realAccountTested": false,
+  "arm64RuntimeTested": false,
+  "sourceVersion": "0.151.0",
+  "buildGitRevisionRecorded": true,
+  "buildSourceCommit": "0f30165289da2fb4e09aacd069857ff9d117620e",
+  "validationReportSha256": "0ac6b76a74d17ad75310306e4738d01de65f83db6cb47650380ca8ff5a4751b3",
+  "artifacts": [
+    {
+      "target": "x86_64-demo",
+      "file": "Harmogram-0.151.0-x86_64-demo-unsigned.hap",
+      "bytes": 11525158,
+      "sha256": "69b14d76728875095a78f5209962765a282dee158116a3bd72774d67fa2ff6dd",
+      "signed": false,
+      "tdlibIncluded": false,
+      "runtimeTested": true
+    },
+    {
+      "target": "x86_64-tdlib",
+      "file": "Harmogram-0.151.0-x86_64-tdlib-unsigned.hap",
+      "bytes": 50117766,
+      "sha256": "7b5fff3e8dc8a31cd2c4f92e21875b37c669b5399a64df38a83eaf28d3ddfad3",
+      "signed": false,
+      "tdlibIncluded": true,
+      "runtimeTested": true
+    },
+    {
+      "target": "arm64",
+      "file": "Harmogram-0.151.0-arm64-unsigned.hap",
+      "bytes": 47995241,
+      "sha256": "b4469c50832684aa79476a14b6d57ff8a64ca59e92265762182ee2504c53fe02",
+      "signed": false,
+      "tdlibIncluded": true,
+      "runtimeTested": false
+    }
+  ]
+}

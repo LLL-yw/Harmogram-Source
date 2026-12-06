@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {gifDecodePlan,verifyGifDecoded,requireGifHeader} from '../entry/src/main/ets/core/GifDecodePolicy.ts';
+const info=patch=>({mime:'image/gif',bytes:5865,width:80,height:48,frames:2,delays:[500,500],...patch});
+test('GIF decode policy uses actual inspected dimensions, frame timing and bounded RGBA bytes',()=>{assert.deepEqual(gifDecodePlan(info()),{width:80,height:48,frames:2,delays:[500,500],duration:1000,decodedBytes:30720});});
+test('wrong MIME or invalid compressed-byte length cannot request decode',()=>{for(const patch of [{mime:'video/mp4'},{mime:'image/GIF'},{bytes:0},{bytes:8388609},{bytes:Infinity},{bytes:1.5}])assert.throws(()=>gifDecodePlan(info(patch)));});
+test('invalid and oversized original dimensions fail before allocating frames',()=>{for(const patch of [{width:0},{height:-1},{width:4097},{height:NaN},{width:4.5},{width:'80'}])assert.throws(()=>gifDecodePlan(info(patch)));});
+test('unknown, zero, fractional and excessively many frames fail rather than taking only a prefix',()=>{for(const frames of [0,-1,1.5,121,Infinity,'2'])assert.throws(()=>gifDecodePlan(info({frames})));});
+test('decoded frames are downscaled within 512 pixels while preserving aspect approximately',()=>{const plan=gifDecodePlan(info({width:2000,height:1000}));assert.equal(plan.width,512);assert.equal(plan.height,256);assert.ok(plan.decodedBytes<33554432);});
+test('sum of original frame pixels is bounded separately from output bytes',()=>{assert.throws(()=>gifDecodePlan(info({width:4096,height:4096,frames:3,delays:[1,1,1]})));});
+test('combined output budget can scale smaller than the per-dimension limit',()=>{const plan=gifDecodePlan(info({width:512,height:512,frames:120,delays:Array(120).fill(50)}));assert.ok(plan.width<512);assert.ok(plan.decodedBytes<=33554432);assert.equal(plan.frames,120);});
+test('missing, partial and malformed delay vectors are not silently normalized',()=>{for(const delays of [undefined,[],[500],[500,500,500],[500,-1],[500,10001],[500,1.5],[500,'500']])assert.throws(()=>gifDecodePlan(info({delays})));});
+test('zero delays use a modest fallback and tiny positive delays clamp to 20ms',()=>{const raw=info({delays:[0,1]}),plan=gifDecodePlan(raw);assert.deepEqual(plan.delays,[100,20]);assert.equal(plan.duration,120);assert.deepEqual(raw.delays,[0,1]);});
+test('unusually long cycles are rejected without altering frame order',()=>{assert.throws(()=>gifDecodePlan(info({width:8,height:8,frames:61,delays:Array(61).fill(10000)})));});
+test('all decoded frames must match the exact target size/count and RGBA byte floor',()=>{const plan=gifDecodePlan(info()),frame={width:80,height:48,bytes:15360};verifyGifDecoded(plan,[frame,frame]);for(const frames of [[frame],[frame,frame,frame],[frame,{...frame,width:79}],[frame,{...frame,bytes:15359}],[frame,{...frame,bytes:NaN}]])assert.throws(()=>verifyGifDecoded(plan,frames));});
+test('actual row stride overhead is included in the final summed memory bound',()=>{const plan=gifDecodePlan(info()),frame={width:80,height:48,bytes:16777217};assert.throws(()=>verifyGifDecoded(plan,[frame,frame]));});
+
+test('header validation needs no delay array and rejects an oversized frame count before native delay-list allocation',()=>{const header=info();delete header.delays;assert.doesNotThrow(()=>requireGifHeader(header));assert.throws(()=>requireGifHeader({...header,frames:1000000}));});

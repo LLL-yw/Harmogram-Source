@@ -1,0 +1,7 @@
+{
+  "name": "entry", "version": "0.1.0", "description": "Harmogram application",
+  "main": "", "dependencies": {
+    "libharmogram.so": "file:./src/main/cpp/types/libharmogram",
+    "libattachmentmeta.so": "file:./src/main/cpp/types/libattachmentmeta"
+  }
+}

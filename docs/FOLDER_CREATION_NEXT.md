@@ -1,0 +1,21 @@
+# 文件夹创建阶段设计与后续边界
+
+2026-10-22。113已按下方设计交付群组/频道创建与最小提交恢复，完整范围见[FOLDER_CREATION](FOLDER_CREATION.md)。下方保留设计依据，固定名单/其他规则/共享管理仍是后续边界；不要把设计未实现部分描述成可用。
+
+固定协议为TDLib1.8.68/c15d3f5a。createChatFolder(folder)返回ChatFolderInfo；数量上限来自chat_folder_count_max，选择名单上限来自chat_folder_chosen_chat_count_max，均要fresh getOption并验证typed整数，不从Premium徽标或本地已有数量推导权限。DialogFilter.cpp会clean_name到12字、只保留customEmoji；is_empty会考虑五种include类型和置顶/包含名单，不能把本地空演示文件夹当作服务器允许创建空范围的证明。首版应让用户选择明确非空的类型或名单，省略秘密聊天、共享链接、Premium颜色和自动加入行为。check_limits还拒绝与Main完全等价的组合，shared文件夹不能混入排除名单/类型筛选；不能将现有只读合成规则展示样例直接作为真实创建模板。
+
+创建与重命名风险不同：重复创建会产生第二个ID，不能在超时后按相同名称自动重试，也不能用“目录里找到了同名”证明是这次创建。目录允许用户定义的重复名称，确认必须绑定确切配置、当前账号、模式与提交令牌；返回typed ChatFolderInfo的ID后，再fresh账号和getChatFolder(id)回读全部字段。目录update只用于重新读取，不能用计数增加代替确切创建结果。
+
+112已新增独立FolderSubmissionJournal/FolderSubmissionAssets和显式诊断页，下一步接入创建。命名空间与原投票submission/diagnostic完全分开，稳定逻辑key不含应用版本号，账号/演示模式分开。只保存操作类型、账号/模式、CSPRNG令牌与时间，不保存名称、成员名单、规则或草稿。原PollSubmissionAssets只接受poll-submission命名空间，不能直接传入新key后假称可用；新独立适配器沿用ASSET SECRET和1023字节预算，不改旧投票记录。
+
+持久化顺序是读旧标记→保留已有未知结果→新令牌写入并精确读回→fresh账号、数量/规则限制及当前review→只派发一次createChatFolder。typed结果与整配置回读相符后按确切token清理；写入/清理/readback失败保持门禁。正常应用进程重启后，要在空白创建页提示用户先检查目录，不能恢复私人表单或自动重放；显式检查并确认清除也必须重查账号和token，旧页面不能清掉新标记。与投票一样，JS进程内队列不证明多进程锁、断电保证或底层存储原子性。
+
+原生诊断区与生产区分开；先做精确读/写/清理、正常应用重启、容量/锁定/损坏、旧token与账号变化测试，清理诊断区后才接入创建。不得擦除模拟器、使用麦克风或剪贴板，也不修改既有投票标记。未确认创建需要人工核对，不能靠本机时间或过期自动抹掉标记。
+
+创建UI使用“输入→选择非空范围→整配置核对→确认→确切ID与整配置回读”，未知结果关闭表单并保留最小门禁。成员选择按实际精确chat ID与fresh来源核对，内容保护先绑定后发布，规则数量和实际成员数分开。离线演示必须有单独且明确的正常成功/未知回执样例；真实TDLib本地诊断、真实账号/服务器与ARM64/真机结果仍分别记录。
+
+接入首版可先提供“群组/频道”两种显式类型选择，至少选择一种；名单保持空、其他类型及排除状态false、is_shareable false、color_id -1，不提前实现私人会话名单和分享管理。类型范围非空不代表当下实际匹配成员数非零。目录应提供已同步且绑定fresh账号的ID/revision快照给独立创建actor，不能凭UI筛选后的可见数量判断限额。review和confirm都fresh数量选项、账号和目录revision；reserve精确回读之后仍需最后preflight，派发后unknown一律保留标记，不根据时间或同名目录自动解锁。人工核对后的明确清除也fresh账号、精确token，不直接以重新打开表单代替。
+
+回读要区分ChatFolder与ChatFolderInfo的icon：DialogFilter.cpp:463的完整配置只返回显式icon，未指定时仍为null；:490的Info会返回按类型计算的默认图标。不要拿Info默认图标与request null逐字段比较而误判，完整配置以getChatFolder(id)为准。源码还会clean_name、去重复/排序名单；首版普通名称应避免隐式清理，暂不引入名单排序的确认歧义。数量上限的optionValueInteger.value是精确整数串，不能用模糊parseInt或未校验的Number强制转换授予操作。
+
+协议核对源为工作区固定快照：td/generate/scheme/td_api.tl中的ChatFolder/ChatFolderName/createChatFolder；td/telegram/DialogFilter.cpp的create_dialog_filter/is_empty/check_limits和DialogFilterManager.cpp的create_dialog_filter数量限制。实现时继续读固定源，不发明目录拉取RPC或以演示数据授予真实权限。

@@ -1,0 +1,15 @@
+{
+  "scope": "Original generated two-frame GIF plus reuse of original silent MP4; no external media",
+  "files": [
+    {
+      "file": "media-demo/video.mp4",
+      "bytes": 485650,
+      "sha256": "9b418561796ab976fa448f7981ff717dd59cdf7008f1f75885caebab156be6d6"
+    },
+    {
+      "file": "media-demo/animation.gif",
+      "bytes": 5865,
+      "sha256": "12ab603581faeaa68549723e25fe6417c6ebc188685f5738e42d022d1d7cd3a5"
+    }
+  ]
+}

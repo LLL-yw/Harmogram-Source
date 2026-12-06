@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {validateRelease,jsonFile,layoutFile,sha256} from './release-validation.mjs';
+import {pngEvidence} from './png-evidence.mjs';
+const version='0.96.0',root='dist/runtime-tests',names=['poll-storage','poll-multiple-quiz','poll-creation','composer-format-layout','music-privacy','native-tdlib'],counts=[14,16,16,7,14,12],dirs=names.map(n=>`${root}/${n}-${version}-final`),[storage,multi,ordinary,layout,,native]=dirs;
+const pngCaptureEvidence=[],screenshotEvidence=[],packagedTdlib=[];
+await validateRelease({version,versionCode:97,coreCount:1169,schemaSites:337,targets:['x86_64-demo','x86_64-tdlib','arm64'],runtime:dirs.map((directory,i)=>({key:names[i],directory,count:counts[i],artifactTargets:i===5?['x86_64-tdlib','arm64']:['x86_64-demo','arm64']})),
+ scope:'Independent synthetic native ASSET submission-journal diagnostic: hashed alias without raw account/chat IDs, protected SECRET, CSPRNG token, byte-bounded protocol, explicit read/write/clear, two actual force-stop/start cycles and three distinct PIDs prove marker and clear survive normal process restart without reinstall. Not integrated into production PollCreation/send gate; not a power-loss or multiprocess-lock proof. Synthetic multiple quiz, ordinary poll create/vote/close, bounded preview/music privacy and local real TDLib regressions. No real account/server/credentials, microphone/clipboard, physical/ARM64 runtime.',
+ extra:{promotionDeferred:!process.argv.includes('--reviewed'),promotionDeferralReason:process.argv.includes('--reviewed')?'':'Actual visual review of storage written/restored/cleared screenshots required.',nativeSubmissionStorageTested:true,normalProcessRestartPersistenceTested:true,productionPollCreationJournalIntegrated:false,powerLossPersistenceTested:false,multiprocessStorageLockTested:false,nativeTdlibProbeTested:true,realAuthenticationTested:false,voiceCaptureNativeTested:false,clipboardAccessed:false,pngCaptureEvidence,screenshotEvidence,packagedTdlib},
+ verify:async()=>{
+  for(const directory of dirs)for(const item of await pngEvidence(directory))pngCaptureEvidence.push({directory,...item});
+  for(const[directory,count]of[[storage,3],[multi,4],[ordinary,3],[layout,4]]){const audit=await jsonFile(`${directory}/capture-audit.json`);assert.equal(audit.passed,true);assert.equal(audit.checks.length,count);for(const item of audit.checks){assert.equal(item.passed,true);assert.equal(item.expectedBlack,false);assert.ok(item.bright/item.samples>=0.9);assert.equal(sha256(await readFile(`${directory}/${item.file}`)),item.sha256);screenshotEvidence.push({directory,...item});}}
+  const proof=await jsonFile(`${storage}/process-restarts.json`);assert.equal(proof.pids.length,3);assert.equal(new Set(proof.pids).size,3);assert.ok(proof.pids.every(value=>Number.isInteger(value)&&value>0));assert.equal(proof.normalProcessRestartOnly,true);assert.equal(proof.reinstalledBetweenRestarts,false);assert.equal(proof.productionPollCreationIntegrated,false);
+  for(const[index,label]of ['10-before','13-restored','19-cleared'].entries())assert.equal(Number((await readFile(`${storage}/${label}-pid.log`,'utf8')).replace(/^\uFEFF/,'').trim()),proof.pids[index]);
+  for(const[label,text]of [['08-written','已读取：合成未确认标记'],['14-restored','已读取：合成未确认标记'],['16-cleared','已读取：无合成标记'],['20-empty-restored','已读取：无合成标记']])assert.ok((await layoutFile(storage,label)).some(n=>n.id==='poll-storage-status'&&n.text===text));
+  const scope=await layoutFile(storage,'03-open');assert.ok(scope.some(n=>n.id==='poll-storage-scope'&&n.text.includes('尚未接入投票发送流程')));
+  if(process.argv.includes('--reviewed')){const visual=await jsonFile(`${root}/poll-storage-0.96.0-visual-review.json`);assert.equal(visual.version,version);assert.equal(visual.method,'Actual view_image inspection in this conversation');assert.deepEqual(visual.files.map(v=>v.file).sort(),['poll-storage-written.png','poll-storage-restored.png','poll-storage-cleared.png'].sort());for(const item of visual.files)assert.equal(sha256(await readFile(`${storage}/${item.file}`)),item.sha256);}
+  assert.ok((await layoutFile(multi,'68-results')).some(n=>n.id==='poll-total-8-1049624576'&&n.text==='1 人参与'));
+  assert.ok((await layoutFile(ordinary,'57-ended')).some(n=>n.id==='poll-close-accepted'));
+  assert.ok((await layoutFile(layout,'17-expanded-source')).some(n=>n.id==='composer-send'&&n.visible==='true'&&n.enabled==='true'));
+  for(const target of ['x86_64-tdlib','arm64']){const m=await jsonFile(`dist/Harmogram-${version}-${target}-unsigned.manifest.json`);assert.equal(m.tdlibAudit.exports.length,4);assert.equal(sha256(await readFile(`${m.logs}/packaged-libtdjson.so`)),m.tdlibAudit.sha256);packagedTdlib.push({target,...m.tdlibAudit});}
+  assert.ok((await layoutFile(native,'19-final-result')).some(n=>n.id==='native-probe-commit'&&n.text==='c15d3f5a5de6e3ba5839822c451152e5e18bb700'));
+ }
+});

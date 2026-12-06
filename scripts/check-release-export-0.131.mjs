@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+const root=process.cwd();await mkdir(path.join(root,'dist/runtime-tests'),{recursive:true});
+const fixture=await mkdtemp(path.join(root,'dist/runtime-tests/github-export-fixture-0.131-'));
+for(const dir of ['AppScope','dist','docs/public'])await mkdir(path.join(fixture,dir),{recursive:true});
+const hash=b=>createHash('sha256').update(b).digest('hex'),save=(file,value)=>writeFile(path.join(fixture,file),JSON.stringify(value,null,2));
+const sourceCommit='a'.repeat(40),version='0.999.0',artifacts=[];
+for(const target of ['x86_64-demo','x86_64-tdlib','arm64']){const artifact=`dist/Harmogram-${version}-${target}-unsigned.hap`,bytes=Buffer.from(`SYNTHETIC EXPORT FIXTURE: ${target}`);await writeFile(path.join(fixture,artifact),bytes);const item={target,artifact,bytes:bytes.length,sha256:hash(bytes),signed:false,tdlibIncluded:target!=='x86_64-demo',runtimeTested:target!=='arm64'};artifacts.push(item);await save(artifact.replace(/\.hap$/,'.manifest.json'),{...item,sourceCommit});}
+const report={version,promotionDeferred:false,coreTests:{failed:0},screenshotEvidence:[],sourceCommit,sourceTree:'c'.repeat(40),sourceWorktreeSha256:'d'.repeat(64)};
+await save('dist/report.json',report);const reportSha256=hash(await readFile(path.join(fixture,'dist/report.json')));
+await save('dist/LATEST_VALIDATED.json',{version,versionCode:1000,report:'dist/report.json',reportSha256,coreTests:1,tdlibSchemaSites:0,nativeChecks:0,artifacts});
+await save('AppScope/app.json5',{app:{versionName:version}});await writeFile(path.join(fixture,'README.md'),'<!-- VERIFIED_RELEASE_START -->\n<!-- VERIFIED_RELEASE_END -->\n');
+const exporter=path.join(root,'scripts/prepare-github-release.mjs'),run=()=>spawnSync(process.execPath,[exporter],{cwd:fixture,encoding:'utf8'}),checks=[];
+let result=run();assert.equal(result.status,0,result.stderr);let plan=JSON.parse(await readFile(path.join(fixture,`dist/github-release/${version}/upload-plan.json`),'utf8'));
+assert.equal(plan.buildSourceCommit,sourceCommit);assert.equal(plan.tagName,`v${version}`);assert.equal(plan.assets.length,5);assert.equal(plan.published,false);
+const binding=JSON.parse(await readFile(path.join(fixture,`dist/github-release/${version}/BUILD_SOURCE.json`),'utf8'));assert.equal(binding.sourceCommit,sourceCommit);assert.equal(binding.artifacts.length,3);checks.push({name:'Exact source commit and HAP hashes exported with a source-bound release tag',passed:true});
+await save(`dist/github-release/${version}/remote-published.json`,{draft:false,tag_name:`v${version}`,id:1,html_url:'https://github.com/LLL-yw/Harmogram/releases/tag/SYNTHETIC-FIXTURE',assets:artifacts.map(a=>({name:path.basename(a.artifact),size:a.bytes,digest:`sha256:${a.sha256}`}))});
+result=run();assert.equal(result.status,0,result.stderr);plan=JSON.parse(await readFile(path.join(fixture,`dist/github-release/${version}/upload-plan.json`),'utf8'));assert.equal(plan.published,true);assert.equal(plan.draft,false);checks.push({name:'Regenerating a plan preserves matching recorded publication instead of resetting it',passed:true});
+const bad=artifacts.find(a=>a.target==='arm64');await save(bad.artifact.replace(/\.hap$/,'.manifest.json'),{...bad,sourceCommit:'b'.repeat(40)});result=run();assert.notEqual(result.status,0);assert.match(result.stderr,/AssertionError/);checks.push({name:'A different source commit in one package is rejected before export',passed:true});
+await writeFile(path.join(root,'dist/runtime-tests/github-export-0.131-checks.json'),JSON.stringify({version:'0.131.0',syntheticFixture:true,realHapValidation:false,total:checks.length,checks,passed:true},null,2)+'\n');console.log(`${checks.length} synthetic release-export contract checks passed; no SDK or remote operations.`);

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {validateRelease,jsonFile,layoutFile,sha256} from './release-validation.mjs';
+import {pngEvidence} from './png-evidence.mjs';
+const version='0.110.0',root='dist/runtime-tests',names=['folder-rename','folder-return','scheduled-cancel','music-privacy','native-tdlib'],counts=[20,16,16,14,12],dirs=names.map(n=>`${root}/${n}-${version}-final`),[rename,returns,cancel,,native]=dirs;
+const pngCaptureEvidence=[],screenshotEvidence=[],packagedTdlib=[];
+const labels=['folder-rename-invalid','folder-rename-review','folder-rename-accepted','folder-rename-members','folder-rename-own-metadata','folder-rename-released'];
+await validateRelease({version,versionCode:111,coreCount:1370,schemaSites:366,targets:['x86_64-demo','x86_64-tdlib','arm64'],runtime:dirs.map((directory,i)=>({key:names[i],directory,count:counts[i],artifactTargets:i===4?['x86_64-tdlib','arm64']:['x86_64-demo','arm64']})),
+ scope:'Explicit folder rename with plain-text1-12 codepoint validation, staged old/new review, fresh owner/mode/full pinned-schema config checks and60-second TTL; fixed-ID editChatFolder requires typed ChatFolderInfo and complete config readback. Synthetic over-limit retained/disabled, clear, abandon no mutation, explicit save, same catalog ID and exact members/rules retained, independent shared folder and two drafts; protected members to self-owned name-only metadata hides members before parent protection release. Unknown fields/format/IDs/config/account/time/update/readback/lifecycle races core only. Same-package folder source-return, scheduled cancel/24-hour/protection handoff, AVSession and real TDLib local regressions. No folder creation/deletion/rules/member/icon/color/share edits or real account/server/physical/ARM runtime.',
+ extra:{promotionDeferred:!process.argv.includes('--reviewed'),promotionDeferralReason:process.argv.includes('--reviewed')?'':'Actual six rename screenshots require inspection.',folderRenameImplemented:true,folderRulesEditingImplemented:false,folderCreationImplemented:false,nativeTdlibProbeTested:true,realAuthenticationTested:false,voiceCaptureNativeTested:false,clipboardAccessed:false,pngCaptureEvidence,screenshotEvidence,packagedTdlib},
+ verify:async()=>{
+  for(const directory of dirs)for(const item of await pngEvidence(directory))pngCaptureEvidence.push({directory,...item});
+  for(const[directory,count]of[[rename,6],[returns,6],[cancel,5]]){const audit=await jsonFile(`${directory}/capture-audit.json`);assert.equal(audit.passed,true);assert.equal(audit.checks.length,count);for(const item of audit.checks){assert.equal(item.passed,true);assert.equal(item.expectedBlack,['folder-return-protected-chat.png','folder-return-protected-restored.png','scheduled-cancel-protected.png'].includes(item.file));assert.ok(item.expectedBlack?item.black===item.samples:item.bright/item.samples>=0.9);assert.equal(sha256(await readFile(`${directory}/${item.file}`)),item.sha256);screenshotEvidence.push({directory,...item});}}
+  assert.ok((await layoutFile(rename,'32-accepted')).some(n=>n.id==='folder-rename-accepted'&&n.text==='名称已更新，完整规则已回读一致'));
+  assert.ok((await layoutFile(rename,'36-renamed-members')).some(n=>n.id==='folders-title'&&n.text==='Work_new'));
+  for(const id of [8,3,1])assert.ok((await layoutFile(rename,'36-renamed-members')).some(n=>n.id===`folder-chat-${id}`));
+  const own=await layoutFile(rename,'48-own-metadata');assert.ok(own.some(n=>n.id==='folder-rename-original'&&n.text==='保护内容 · 演示'));assert.equal(own.some(n=>/^folder-chat-/.test(n.id||'')||n.id==='screen-privacy-automatic'),false);
+  if(process.argv.includes('--reviewed')){const visual=await jsonFile(`${root}/folder-rename-0.110.0-visual-review.json`);assert.equal(visual.version,version);assert.equal(visual.method,'Actual view_image inspection in this conversation');assert.deepEqual(visual.files.map(v=>v.file).sort(),labels.map(v=>`${v}.png`).sort());for(const item of visual.files)assert.equal(sha256(await readFile(`${rename}/${item.file}`)),item.sha256);}
+  for(const target of ['x86_64-tdlib','arm64']){const m=await jsonFile(`dist/Harmogram-${version}-${target}-unsigned.manifest.json`);assert.equal(m.tdlibAudit.exports.length,4);assert.equal(sha256(await readFile(`${m.logs}/packaged-libtdjson.so`)),m.tdlibAudit.sha256);packagedTdlib.push({target,...m.tdlibAudit});}
+  assert.ok((await layoutFile(native,'19-final-result')).some(n=>n.id==='native-probe-commit'&&n.text==='c15d3f5a5de6e3ba5839822c451152e5e18bb700'));
+ }
+});

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {validateRelease,jsonFile,layoutFile,sha256} from './release-validation.mjs';
+import {pngEvidence} from './png-evidence.mjs';
+const version='0.107.0',root='dist/runtime-tests',names=['scheduled-queue','scheduled-cancel','topic-sending','music-privacy','native-tdlib'],counts=[15,15,15,14,12],dirs=names.map(n=>`${root}/${n}-${version}-final`),[queue,cancel,topic,,native]=dirs;
+const pngCaptureEvidence=[],screenshotEvidence=[],packagedTdlib=[];
+const labels=['scheduled-queue-known','scheduled-queue-unknown','scheduled-queue-empty','scheduled-queue-protected','scheduled-queue-released','scheduled-cancel-review','scheduled-cancel-removed','scheduled-cancel-remaining','scheduled-cancel-protected','scheduled-cancel-released'];
+await validateRelease({version,versionCode:108,coreCount:1341,schemaSites:355,targets:['x86_64-demo','x86_64-tdlib','arm64'],runtime:dirs.map((directory,i)=>({key:names[i],directory,count:counts[i],artifactTargets:i===4?['x86_64-tdlib','arm64']:['x86_64-demo','arm64']})),
+ scope:'Independent scheduled queue and separate one-item cancel review. Fresh account/chat/message/properties before review and before fixed deleteMessages ID/revoke, exact reviewed identity and 60-second TTL, then bounded whole-queue absence proof; no automatic retry or success on Ok alone. Synthetic abandon/confirm/retained other items/unknown read-only/refresh/reopen and protected black capture/release, ordinary and unrelated drafts preserved. Demo scheduled IDs separated from ordinary polls. Same-value topic input echo preserves accepted notice, distinct real edit still clears it. Same-package known/unknown/empty queue, topic sends/notice/drafts, AVSession and real TDLib local probes. Whole-vector, cancellation stale rights/identity/content/time/readback/lifecycle races core-tested only. No real cancellation/delivery, schedule create/edit/send-now or real account/server/physical/ARM runtime.',
+ extra:{promotionDeferred:true,promotionDeferralReason:'Do not promote: hidden parent queue scope remains unknown after cancellation and blackens ordinary result capture; fixed in 0.109. Preserve failed evidence.',scheduledQueueImplemented:true,scheduledQueueReadOnly:false,scheduledCancellationImplemented:true,scheduledCancellationQueueAbsenceProvenOnly:true,scheduledSendingImplemented:false,nativeTdlibProbeTested:true,realAuthenticationTested:false,voiceCaptureNativeTested:false,clipboardAccessed:false,pngCaptureEvidence,screenshotEvidence,packagedTdlib},
+ verify:async()=>{
+  for(const directory of dirs)for(const item of await pngEvidence(directory))pngCaptureEvidence.push({directory,...item});
+  for(const[directory,count]of[[queue,5],[cancel,5],[topic,2]]){const audit=await jsonFile(`${directory}/capture-audit.json`);assert.equal(audit.passed,true);assert.equal(audit.checks.length,count);for(const item of audit.checks){assert.equal(item.passed,true);assert.equal(item.expectedBlack,['scheduled-queue-protected.png','scheduled-cancel-protected.png'].includes(item.file));assert.ok(item.expectedBlack?item.black===item.samples:item.bright/item.samples>=0.9);assert.equal(sha256(await readFile(`${directory}/${item.file}`)),item.sha256);screenshotEvidence.push({directory,...item});}}
+  assert.ok((await layoutFile(queue,'11-queue')).some(n=>n.id==='scheduled-count'&&n.text==='本次读取 4 条'));
+  assert.ok((await layoutFile(queue,'13-unknown')).some(n=>n.id==='scheduled-state-940572672'&&n.text==='未知定时状态 · 等待刷新'));
+  assert.ok((await layoutFile(queue,'22-empty')).some(n=>n.id==='scheduled-empty'&&n.text==='暂无定时消息'));
+  assert.ok((await layoutFile(queue,'30-protected')).some(n=>n.id==='scheduled-text-943718400'&&n.text==='合成受保护定时内容'));
+  for(const file of ['17-source-return','37-other-draft'])assert.ok((await layoutFile(queue,file)).some(n=>n.type==='TextArea'&&n.text===(file.startsWith('17')?'Queue_native_source':'Queue_native_other')));
+  if(process.argv.includes('--reviewed')){const visual=await jsonFile(`${root}/scheduled-queue-0.107.0-visual-review.json`);assert.equal(visual.version,version);assert.equal(visual.method,'Actual view_image inspection in this conversation');assert.deepEqual(visual.files.map(v=>v.file).sort(),labels.map(v=>`${v}.png`).sort());for(const item of visual.files)assert.equal(sha256(await readFile(`${item.file.startsWith('scheduled-cancel-')?cancel:queue}/${item.file}`)),item.sha256);}
+  assert.ok((await layoutFile(cancel,'18-removed')).some(n=>n.id==='scheduled-cancel-removed'&&n.text==='已从定时队列移除，回读未发现此消息'));
+  assert.ok((await layoutFile(cancel,'47-reopened')).some(n=>n.id==='scheduled-count'&&n.text==='本次读取 3 条'));
+  assert.ok((await layoutFile(topic,'30-first-draft-cleared')).some(n=>n.id==='forum-send-notice'&&n.text==='发送请求已提交'));
+  for(const target of ['x86_64-tdlib','arm64']){const m=await jsonFile(`dist/Harmogram-${version}-${target}-unsigned.manifest.json`);assert.equal(m.tdlibAudit.exports.length,4);assert.equal(sha256(await readFile(`${m.logs}/packaged-libtdjson.so`)),m.tdlibAudit.sha256);packagedTdlib.push({target,...m.tdlibAudit});}
+  assert.ok((await layoutFile(native,'19-final-result')).some(n=>n.id==='native-probe-commit'&&n.text==='c15d3f5a5de6e3ba5839822c451152e5e18bb700'));
+ }
+});

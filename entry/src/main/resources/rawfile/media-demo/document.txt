@@ -1,0 +1,2 @@
+Harmogram offline attachment demo
+This file is a local test fixture. No Telegram account or network upload is used in demo mode.

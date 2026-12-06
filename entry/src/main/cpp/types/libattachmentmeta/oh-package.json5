@@ -1,0 +1,6 @@
+{
+  "name": "libattachmentmeta.so",
+  "version": "0.1.0",
+  "description": "Local asynchronous video codec inspection",
+  "types": "./index.d.ts"
+}

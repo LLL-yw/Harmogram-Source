@@ -1,0 +1,32 @@
+name: Bug report / 问题反馈
+description: 报告可复现的问题
+body:
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 设备、系统与模拟器版本
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 验证模式
+      options:
+        - 离线合成演示
+        - 真实 TDLib 本地诊断
+        - 真实账号
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤、预期与实际结果
+      description: 请勿粘贴凭据、会话文件或私人消息。
+    validations:
+      required: true

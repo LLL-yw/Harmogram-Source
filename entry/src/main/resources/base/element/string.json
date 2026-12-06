@@ -1,0 +1,1 @@
+{ "string": [{ "name": "module_desc", "value": "鸿蒙原生 Telegram 客户端" }, { "name": "microphone_reason", "value": "用于你主动录制待发送的语音消息，切到后台会取消录音" }] }

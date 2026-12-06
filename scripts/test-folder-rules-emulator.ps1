@@ -1,0 +1,42 @@
+#requires -Version 7.0
+param([string]$OutputDirectory='dist/runtime-tests/folder-rules-0.103.0-final',[string]$Device='127.0.0.1:5555',[string]$Version='0.103.0')
+. "$PSScriptRoot/runtime-ui-common.ps1"
+function Reveal([string]$label,[string]$id,[bool]$up=$false){
+ for($attempt=0;$attempt -lt 14;$attempt++){
+  Step 'Dump' "$label-$attempt";$n=Nodes "$label-$attempt";if($n|Where-Object {$_.id -eq $id -and $_.visible -eq 'true'}){return}
+  $list=$n|Where-Object {$_.type -in @('List','Scroll') -and $_.visible -eq 'true' -and $_.bounds -match '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$'}|Sort-Object -Property @{Expression={if($_.bounds -match '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$'){[int]$Matches[4]-[int]$Matches[2]}else{0}}} -Descending|Select-Object -First 1
+  if(!$list -or $list.bounds -notmatch '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$'){throw 'Observed scroll container missing'}
+  $x=[int](([int]$Matches[1]+[int]$Matches[3])/2);$top=[int]$Matches[2];$height=[int]$Matches[4]-$top;$high=[int]($top+$height*0.25);$low=[int]($top+$height*0.72)
+  if($up){& $hdcPath -t $Device shell uitest uiInput swipe $x $high $x $low 600|Out-Null}else{& $hdcPath -t $Device shell uitest uiInput swipe $x $low $x $high 600|Out-Null}
+ };throw "Unavailable: $id"
+}
+function Dismiss([string]$label){Step 'Dump' "$label-keyboard";if((Nodes "$label-keyboard")|Where-Object {$_.bundleName -eq 'com.huawei.hmos.inputmethod' -and $_.visible -eq 'true'}){Step 'Back' "$label-dismiss"}}
+function Open-Folders([string]$label){Step 'Click' "$label-open" 'open-chat-folders';Wait $label 'folder-open-1'}
+function Query([string]$label,[string]$text){Input-Field $label 'folders-query' $text 'TextInput';Dismiss $label}
+function Clear-Query([string]$label){Step 'Click' "$label-click" 'folders-query-clear';Wait $label 'folders-query';Step 'Dump' $label}
+Start-App
+Step 'Click' '03-other' 'chat-row-1';Input-Field '04-other-draft' '' 'Rules_native_other' 'TextArea';Dismiss '04';Step 'Click' '05-main' 'chat-back';Reveal '06-source-row' 'chat-row-8';Step 'Click' '07-source' 'chat-row-8';Input-Field '08-source-draft' '' 'Rules_native_source' 'TextArea';Dismiss '08';Step 'Click' '09-main' 'chat-back';Open-Folders '10-directory';Step 'Click' '11-work' 'folder-open-1';Wait '12-work' 'folder-chat-8'
+Check 'Folder descriptive rules start collapsed without displacing the member list' '12-work' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-toggle' -and $_.text -eq '查看规则'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folder-rules-counts'}).Count -eq 0 -and @($n|Where-Object {$_.id -match '^folder-chat-\d+$'}).Count -eq 3}
+Step 'Click' '13-work-rules-open' 'folder-rules-toggle';Wait '14-work-rules' 'folder-rules-counts'
+Check 'Work rules show separate pinned and always-included counts rather than a member total' '14-work-rules' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-counts' -and $_.text -eq '固定置顶 1 · 总是包含 2 · 总是排除 0'}).Count -eq 1}
+Check 'Known work rule flags have explicit type and exclusion labels with read-only context' '14-work-rules' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-include' -and $_.text -eq '按类型包含：群组'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folder-rules-exclude' -and $_.text -eq '按状态排除：无'}).Count -eq 1 -and @($n|Where-Object {$_.text -eq '本次读取的规则 · 只读'}).Count -eq 1}
+Capture 'folder-rules-work';Step 'Click' '15-work-collapse' 'folder-rules-toggle';Step 'Dump' '16-work-collapsed'
+Check 'Collapsing rules removes descriptive content while retaining exact members' '16-work-collapsed' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-counts'}).Count -eq 0 -and @($n|Where-Object {$_.id -match '^folder-chat-\d+$'}).Count -eq 3}
+Step 'Click' '17-directory' 'folders-back';Wait '18-directory' 'folder-open-2';Step 'Click' '19-interest' 'folder-open-2';Wait '20-interest' 'folder-chat-12'
+Check 'Changing folders resets the expanded rule card instead of retaining old work metadata' '20-interest' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-toggle' -and $_.text -eq '查看规则'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folder-rules-counts'}).Count -eq 0}
+Step 'Click' '21-interest-rules-open' 'folder-rules-toggle';Wait '22-interest-rules' 'folder-rules-counts'
+Check 'Shared interest rules expose counts and inclusion type without raw excluded chat identity' '22-interest-rules' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-counts' -and $_.text -eq '固定置顶 0 · 总是包含 4 · 总是排除 1'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folder-rules-include' -and $_.text -eq '按类型包含：机器人'}).Count -eq 1 -and @($n|Where-Object {$_.text -eq '鸿蒙开发交流 · 演示'}).Count -eq 0}
+Check 'Every known exclusion flag is displayed and does not replace actual member count' '22-interest-rules' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-exclude' -and $_.text -eq '按状态排除：静音会话、已读会话、归档会话'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folders-filter-count' -and $_.text -eq '显示 4 / 已加载 4 个会话'}).Count -eq 1}
+Capture 'folder-rules-interest';Step 'Click' '23-refresh' 'folders-refresh';Wait '24-refreshed' 'folder-chat-12'
+Check 'Explicit refresh rereads the same folder and resets the expanded descriptive card' '24-refreshed' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-toggle' -and $_.text -eq '查看规则'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folder-rules-counts'}).Count -eq 0 -and @($n|Where-Object {$_.id -match '^folder-chat-\d+$'}).Count -eq 4}
+Step 'Click' '25-directory' 'folders-back';Wait '26-directory' 'folder-open-4';Step 'Click' '27-empty' 'folder-open-4';Wait '28-empty' 'folders-empty';Step 'Click' '29-empty-rules-open' 'folder-rules-toggle';Wait '30-empty-rules' 'folder-rules-counts'
+Check 'A true empty folder can still describe its confirmed zero lists and no automatic types' '30-empty-rules' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-counts' -and $_.text -eq '固定置顶 0 · 总是包含 0 · 总是排除 0'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folder-rules-include' -and $_.text -eq '按类型包含：无'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'folders-empty'}).Count -eq 1}
+Capture 'folder-rules-empty';Step 'Click' '31-directory' 'folders-back';Wait '32-directory' 'folder-open-3';Step 'Click' '33-protected' 'folder-open-3';Wait '34-protected' 'folder-chat-5';Step 'Click' '35-protected-rules-open' 'folder-rules-toggle';Wait '36-protected-rules' 'folder-rules-include';Wait '37-private-policy' 'screen-privacy-automatic'
+Check 'Opening rule metadata never disables privacy for actual protected members' '37-private-policy' {param($n) @($n|Where-Object {$_.id -eq 'folder-rules-include' -and $_.text -eq '按类型包含：频道'}).Count -eq 1 -and @($n|Where-Object {$_.id -eq 'screen-privacy-automatic'}).Count -eq 1}
+Capture 'folder-rules-protected';Step 'Click' '38-release-directory' 'folders-back';Wait '39-directory' 'folder-open-1';Step 'Dump' '40-released-directory'
+Check 'Directory return clears all rule fields and releases member-source privacy' '40-released-directory' {param($n) @($n|Where-Object {$_.id -match '^folder-rules-'}).Count -eq 0 -and @($n|Where-Object {$_.id -eq 'screen-privacy-automatic' -and $_.visible -eq 'true'}).Count -eq 0}
+Capture 'folder-rules-released';Step 'Click' '41-main' 'folders-back';Wait '42-main' 'open-global-search';Reveal '43-source-row' 'chat-row-8';Step 'Click' '44-source' 'chat-row-8';Wait '45-source-draft' '' '^Rules_native_source$'
+Check 'Read-only rule browsing preserves the source chat draft' '45-source-draft' {param($n) @($n|Where-Object {$_.type -eq 'TextArea' -and $_.text -eq 'Rules_native_source'}).Count -eq 1}
+Step 'Click' '46-main' 'chat-back';Reveal '47-other-row' 'chat-row-1' $true;Step 'Click' '48-other' 'chat-row-1';Wait '49-other-draft' '' '^Rules_native_other$'
+Check 'The independent other-chat draft survives every rule view and refresh' '49-other-draft' {param($n) @($n|Where-Object {$_.type -eq 'TextArea' -and $_.text -eq 'Rules_native_other'}).Count -eq 1}
+Finish-Report 'Synthetic read-only descriptive rules default collapsed, separate pinned/included/excluded counts, all known type/state labels, no raw excluded chat identity, collapse/switch/refresh reset, empty folder confirmed rules, protected sources remain black and directory releases bright, two drafts. Unknown/bounded/duplicate/unsafe vectors and rule-independent membership/lifecycle races core only. No rule editing, inferred members/permissions, server/account, microphone/clipboard or ARM/device runtime.'

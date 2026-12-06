@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TelegramService } from '../entry/src/main/ets/core/TelegramService.ts';
+import { TdClient } from '../entry/src/main/ets/core/TdClient.ts';
+import { ChatStore } from '../entry/src/main/ets/core/ChatStore.ts';
+import { DemoTransport } from '../entry/src/main/ets/core/DemoTransport.ts';
+class Probe {synthetic=true;requests=[];demo=new DemoTransport();start(fn){this.demo.start(fn);}send(payload){this.requests.push(JSON.parse(payload));this.demo.send(payload);}async stop(){await this.demo.stop();}}
+async function fixture(t){const tr=new Probe(),time={value:1000},service=new TelegramService(new TdClient(tr,1500),{apiId:1,apiHash:'0'.repeat(32),databaseEncryptionKey:'A'.repeat(43)+'=',databaseDirectory:'/synthetic/db',filesDirectory:'/synthetic/files'},new ChatStore(),undefined,undefined,undefined,undefined,undefined,()=>time.value);await service.start();await service.loadChats();t.after(()=>service.stop());return {tr,time,service};}
+test('Service effective group preferences inherit group defaults without changing active chat, unread or draft',async t=>{
+ const s=await fixture(t);await s.service.openChat(4);s.service.composer.change('Keep_preference_draft');await s.service.drafts.flush(4);const unread=s.service.store.getChat(2).unreadCount,before=s.tr.requests.length;await s.service.notificationPreferences.open(2);const result=s.service.notificationPreferences.snapshot();assert.equal(result.loaded,true);assert.equal(result.scope,'group');assert.equal(result.remainingMute,0);assert.equal(result.sound,'off');assert.equal(result.showPreview,false);assert.equal(s.service.activeChatId,4);assert.equal(s.service.drafts.get(4).text,'Keep_preference_draft');assert.equal(s.service.store.getChat(2).unreadCount,unread);assert.equal(s.tr.requests.slice(before).some(q=>['setChatNotificationSettings','setScopeNotificationSettings','sendMessage','viewMessages','openChat','setOption'].includes(q['@type'])),false);
+});
+test('explicit per-chat overrides stay separate from retained default scope values',async t=>{
+ const s=await fixture(t);await s.service.notifications.set(2,'hour');await s.service.notifications.set(2,'previewOn');await s.service.notificationPreferences.open(2);const value=s.service.notificationPreferences.snapshot();assert.equal(value.remainingMute,3600);assert.equal(value.muteInherited,false);assert.equal(value.showPreview,true);assert.equal(value.previewInherited,false);assert.equal(value.sound,'off');assert.equal(value.soundInherited,true);assert.equal(s.service.notificationScopes.sample('group').remainingMute,0);assert.equal(s.service.notificationScopes.sample('group').settings.showPreview,false);
+});
+test('channel preferences never inherit group defaults and private preferences remain separate',async t=>{
+ const s=await fixture(t);await s.service.notificationPreferences.open(1);let state=s.service.notificationPreferences.snapshot();assert.equal(state.scope,'private');assert.equal(state.sound,'default');assert.equal(state.showPreview,true);await s.service.notificationPreferences.open(5);state=s.service.notificationPreferences.snapshot();assert.equal(state.scope,'channel');assert.equal(state.sound,'custom');assert.ok(state.remainingMute>3500);
+});
+test('service background hides the effective view while a later explicit foreground read can recover',async t=>{
+ const s=await fixture(t);await s.service.notificationPreferences.open(2);s.service.setVisible(false);assert.equal(s.service.notificationPreferences.snapshot().loaded,false);assert.equal(s.service.notificationPreferences.snapshot().title,'');await assert.rejects(s.service.notificationPreferences.open(2));s.service.setVisible(true);await s.service.notificationPreferences.open(2);assert.equal(s.service.notificationPreferences.snapshot().loaded,true);
+});
+test('live settings update invalidates a rendered result instead of changing it optimistically',async t=>{
+ const s=await fixture(t);await s.service.notificationPreferences.open(2);await s.service.notifications.set(2,'forever');assert.equal(s.service.notificationPreferences.snapshot().loaded,false);await s.service.notificationPreferences.open(2);assert.equal(s.service.notificationPreferences.snapshot().remainingMute,2147483647);assert.equal(s.service.notificationPreferences.snapshot().muteInherited,false);
+});
+test('stop invalidates effective and default proofs synchronously',async t=>{const s=await fixture(t);await s.service.notificationPreferences.open(2);const stopping=s.service.stop();assert.equal(s.service.notificationPreferences.snapshot().loaded,false);assert.equal(s.service.notificationPreferences.snapshot().title,'');assert.equal(s.service.notificationScopes.sample('group'),undefined);await stopping;await assert.rejects(s.service.notificationPreferences.open(2));});

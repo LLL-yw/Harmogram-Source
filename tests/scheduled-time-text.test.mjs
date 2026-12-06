@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scheduledDateText,scheduledRepeatText} from '../entry/src/main/ets/core/ScheduledTimeText.ts';
+test('scheduled dates use an unambiguous device-local numeric 24-hour form',()=>{assert.equal(scheduledDateText(1800000000,-480),'2027-01-15 16:00');assert.equal(scheduledDateText(1800000000,0),'2027-01-15 08:00');assert.equal(scheduledDateText(1800000000,480),'2027-01-15 00:00')});
+test('device-local date rolls forward and backward at timezone boundaries',()=>{assert.equal(scheduledDateText(1799971200,-840),'2027-01-15 14:00');assert.equal(scheduledDateText(1799971200,720),'2027-01-14 12:00')});
+test('half-hour and quarter-hour timezones keep minutes rather than rounding to a whole hour',()=>{assert.equal(scheduledDateText(1800000000,-330),'2027-01-15 13:30');assert.equal(scheduledDateText(1800000000,-345),'2027-01-15 13:45')});
+test('invalid dates or timezone offsets fail to a descriptive label without claiming a schedule',()=>{for(const value of [0,-1,'1800000000',1.5,2147483648,NaN,Infinity])assert.equal(scheduledDateText(value,0),'时间暂无法确认');for(const offset of [841,-841,'0',0.5,NaN])assert.equal(scheduledDateText(1800000000,offset),'时间暂无法确认')});
+test('positive int32 date boundaries retain a valid presentation',()=>{assert.equal(scheduledDateText(1,0),'1970-01-01 00:00');assert.equal(scheduledDateText(2147483647,0),'2038-01-19 03:14')});
+test('repeat labels preserve exact fixed intervals rather than assuming calendar months',()=>{assert.equal(scheduledRepeatText(2592000),'每30天');assert.equal(scheduledRepeatText(7862400),'每91天');assert.equal(scheduledRepeatText(15724800),'每182天');assert.equal(scheduledRepeatText(31536000),'每365天')});
+test('test intervals are clearly labelled and ordinary day/week cycles stay readable',()=>{assert.match(scheduledRepeatText(60),/测试周期/);assert.match(scheduledRepeatText(300),/测试周期/);assert.equal(scheduledRepeatText(86400),'每天');assert.equal(scheduledRepeatText(604800),'每周');assert.equal(scheduledRepeatText(1209600),'每两周')});
+test('unknown repeat intervals and zero never invent permission or a recurring calendar plan',()=>{for(const value of [0,-1,7,'86400',NaN,Infinity])assert.equal(scheduledRepeatText(value),'')});

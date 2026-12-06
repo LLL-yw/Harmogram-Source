@@ -1,0 +1,18 @@
+{
+  "name": "harmogram-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./scripts/register-typescript.mjs --test tests/*.test.mjs",
+    "demo": "node --import ./scripts/register-typescript.mjs scripts/demo.mjs",
+    "check": "node scripts/check-project.mjs",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

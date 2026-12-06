@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {validateRelease,jsonFile,layoutFile,sha256} from './release-validation.mjs';
+import {pngEvidence} from './png-evidence.mjs';
+const version='0.105.0',root='dist/runtime-tests',names=['ordinary-receipt','forward-options','topic-sending','music-privacy','native-tdlib'],counts=[11,15,14,14,12],dirs=names.map(n=>`${root}/${n}-${version}-final`),[receipt,forward,topic,,native]=dirs;
+const pngCaptureEvidence=[],screenshotEvidence=[],packagedTdlib=[];
+const labels=['ordinary-receipt-kept','ordinary-receipt-reopened','ordinary-receipt-normal'];
+await validateRelease({version,versionCode:106,coreCount:1298,schemaSites:346,targets:['x86_64-demo','x86_64-tdlib','arm64'],runtime:dirs.map((directory,i)=>({key:names[i],directory,count:counts[i],artifactTargets:i===4?['x86_64-tdlib','arm64']:['x86_64-demo','arm64']})),
+ scope:'Ordinary send/retry/edit/single and bulk forwarding reject scheduled or malformed receipts before success, draft cleanup and failed-ID deletion. Ordinary actions/topic reply reject scheduled sources. Explicit synthetic chat16 returns scheduled receipt without creating a normal message; native draft/reply retained, no ordinary receipt bubble, reopen and independent drafts preserved, positive ordinary send accepted. Malformed attachment/format/retry/edit/forward/forum paths core-tested only. Same-package normal forward-options, topic sends, music AVSession and real TDLib local probes. No scheduled queue/create/manage or ordinary durable submission fence, real account/server, microphone/clipboard or ARM runtime.',
+ extra:{promotionDeferred:!process.argv.includes('--reviewed'),promotionDeferralReason:process.argv.includes('--reviewed')?'':'Actual receipt screenshots require inspection.',ordinaryReceiptSyntheticNativeTested:true,ordinaryPersistentSubmissionFenceImplemented:false,scheduledQueueImplemented:false,scheduledSendingImplemented:false,nativeTdlibProbeTested:true,realAuthenticationTested:false,voiceCaptureNativeTested:false,clipboardAccessed:false,pngCaptureEvidence,screenshotEvidence,packagedTdlib},
+ verify:async()=>{
+  for(const directory of dirs)for(const item of await pngEvidence(directory))pngCaptureEvidence.push({directory,...item});
+  for(const[directory,count]of[[receipt,3],[forward,3],[topic,2]]){const audit=await jsonFile(`${directory}/capture-audit.json`);assert.equal(audit.passed,true);assert.equal(audit.checks.length,count);for(const item of audit.checks){assert.equal(item.passed,true);assert.equal(item.expectedBlack,false);assert.ok(item.bright/item.samples>=0.9);assert.equal(sha256(await readFile(`${directory}/${item.file}`)),item.sha256);screenshotEvidence.push({directory,...item});}}
+  for(const file of ['20-kept','25-reopened']){const nodes=await layoutFile(receipt,file);assert.ok(nodes.some(n=>n.type==='TextArea'&&n.text==='Receipt_native_keep'));assert.ok(nodes.some(n=>n.text==='取消回复'));assert.equal(nodes.filter(n=>/^message-actions-\d+$/.test(n.id||'')).length,1);assert.equal(nodes.some(n=>n.id==='message-actions-209715200'||n.id==='message-text-16-209715200'),false);}
+  assert.ok((await layoutFile(receipt,'20-kept')).some(n=>/^发送结果暂未确认.*避免重复发送/.test(n.text||'')));
+  assert.ok((await layoutFile(receipt,'31-normal-result')).some(n=>n.id==='message-text-4-1049624576'&&n.text==='Receipt_native_normal'));
+  if(process.argv.includes('--reviewed')){const visual=await jsonFile(`${root}/ordinary-receipt-0.105.0-visual-review.json`);assert.equal(visual.version,version);assert.equal(visual.method,'Actual view_image inspection in this conversation');assert.deepEqual(visual.files.map(v=>v.file).sort(),labels.map(v=>`${v}.png`).sort());for(const item of visual.files)assert.equal(sha256(await readFile(`${receipt}/${item.file}`)),item.sha256);}
+  for(const target of ['x86_64-tdlib','arm64']){const m=await jsonFile(`dist/Harmogram-${version}-${target}-unsigned.manifest.json`);assert.equal(m.tdlibAudit.exports.length,4);assert.equal(sha256(await readFile(`${m.logs}/packaged-libtdjson.so`)),m.tdlibAudit.sha256);packagedTdlib.push({target,...m.tdlibAudit});}
+  assert.ok((await layoutFile(native,'19-final-result')).some(n=>n.id==='native-probe-commit'&&n.text==='c15d3f5a5de6e3ba5839822c451152e5e18bb700'));
+ }
+});

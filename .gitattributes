@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.ts text eol=lf
+*.ets text eol=lf
+*.mjs text eol=lf
+*.ps1 text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.hap binary
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.m4a binary
+*.so binary
